@@ -85,7 +85,7 @@ def scrub_pii(ds: Dataset) -> Dataset:
     # Also scrub any private tags (they may contain PII)
     # Private tags have group number with odd value
     tags_to_remove = []
-    for tag in anonymized_ds:
+    for tag in anonymized_ds.keys():
         if tag.group % 2 == 1:  # Private tag
             tags_to_remove.append(tag)
     

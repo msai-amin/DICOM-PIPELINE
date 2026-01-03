@@ -1,0 +1,77 @@
+services:
+  # Frontend - React application served by nginx
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: dicom-frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - api
+    environment:
+      - VITE_API_URL=http://api:8000
+    restart: unless-stopped
+    networks:
+      - dicom-network
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:80"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Backend API - FastAPI application
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: dicom-api
+    ports:
+      - "8000:8000"
+    volumes:
+      - /Users/aminamouhadi/Downloads/pd_tse_fs_cor_p2_320:/app/data:ro
+      - ./model_registry:/app/model_registry
+      - ./experiments:/app/experiments
+      - dicom-weights:/app/weights
+    environment:
+      - PYTHONUNBUFFERED=1
+      - LOG_LEVEL=INFO
+      - MOCK_MODE=true
+    restart: unless-stopped
+    networks:
+      - dicom-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Optional: GPU Worker for heavy inference (requires nvidia-docker)
+  # Uncomment this section when GPU support is needed
+  # worker:
+  #   build:
+  #     context: .
+  #     dockerfile: Dockerfile.gpu
+  #   container_name: dicom-worker
+  #   runtime: nvidia
+  #   environment:
+  #     - NVIDIA_VISIBLE_DEVICES=all
+  #     - PYTHONUNBUFFERED=1
+  #   volumes:
+  #     - ./data:/app/data:ro
+  #     - ./model_registry:/app/model_registry
+  #     - dicom-weights:/app/weights
+  #   depends_on:
+  #     - api
+  #   networks:
+  #     - dicom-network
+  #   command: python -m celery worker --app=workers.tasks --loglevel=info
+
+volumes:
+  dicom-weights:
+    driver: local
+
+networks:
+  dicom-network:
+    driver: bridge
+

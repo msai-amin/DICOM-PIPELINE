@@ -46,6 +46,29 @@ from . import endpoints  # noqa: E402
 # Include routers
 app.include_router(endpoints.router)
 
+# Import MLOps endpoints (optional - may fail if dependencies missing)
+try:
+    from . import endpoints_mlops  # noqa: E402
+    app.include_router(endpoints_mlops.router)
+    logger.info("MLOps endpoints loaded successfully")
+except Exception as e:
+    logger.warning(f"MLOps endpoints not available: {e}")
+
+
+@app.get("/")
+async def root():
+    """Root endpoint with API information."""
+    return {
+        "service": "DICOM Pipeline API",
+        "version": "1.0.0",
+        "status": "running",
+        "endpoints": {
+            "health": "/health",
+            "docs": "/docs",
+            "api": "/api/v1"
+        }
+    }
+
 
 @app.get("/health")
 async def health_check():

@@ -20,6 +20,12 @@ audit_logger = get_audit_logger()
 router = APIRouter(prefix="/api/v1", tags=["dicom"])
 
 
+@router.get("/health")
+async def health_check():
+    """Health check endpoint."""
+    return {"status": "healthy", "service": "dicom-pipeline"}
+
+
 class AnalyzeRequest(BaseModel):
     """Request model for /analyze endpoint."""
     
@@ -271,6 +277,57 @@ async def process_dicom(request: ProcessRequest):
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Processing error: {str(e)}",
+        )
+
+
+@router.get("/dicom-image")
+async def get_dicom_image(dicom_path: str):
+    """
+    Get DICOM image as PNG for display in frontend.
+    
+    Query parameter: dicom_path - path to DICOM file
+    Returns the DICOM pixel array as a PNG image.
+    """
+    from fastapi.responses import Response
+    import io
+    from PIL import Image
+    import numpy as np
+    
+    logger.info(f"GET /dicom-image - dicom_path={dicom_path}")
+    
+    try:
+        # Load DICOM
+        ds = load_dicom(dicom_path)
+        pixel_array = extract_pixel_array(ds)
+        
+        # Normalize pixel array to 0-255
+        if pixel_array.max() > pixel_array.min():
+            normalized = ((pixel_array - pixel_array.min()) / (pixel_array.max() - pixel_array.min()) * 255).astype(np.uint8)
+        else:
+            normalized = pixel_array.astype(np.uint8)
+        
+        # Convert to PIL Image
+        img = Image.fromarray(normalized, mode='L')  # Grayscale
+        
+        # Convert to PNG bytes
+        img_bytes = io.BytesIO()
+        img.save(img_bytes, format='PNG')
+        img_bytes.seek(0)
+        
+        return Response(
+            content=img_bytes.read(),
+            media_type="image/png",
+            headers={
+                "Cache-Control": "no-cache",
+                "Content-Disposition": "inline",
+            }
+        )
+        
+    except Exception as e:
+        logger.error(f"Error serving DICOM image: {str(e)}", exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Error loading DICOM image: {str(e)}",
         )
 
 

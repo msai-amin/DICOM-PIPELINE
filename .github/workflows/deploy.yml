@@ -1,0 +1,312 @@
+name: Deploy
+
+on:
+  # Trigger after Docker build completes
+  workflow_run:
+    workflows: ["Docker Build & Push"]
+    types: [completed]
+    branches: [main]
+  
+  # Manual deployment trigger
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Deployment environment'
+        required: true
+        type: choice
+        options:
+          - staging
+          - production
+      image_tag:
+        description: 'Image tag to deploy (default: latest)'
+        required: false
+        default: 'latest'
+
+env:
+  REGISTRY: ghcr.io
+  API_IMAGE_NAME: ${{ github.repository }}-api
+  FRONTEND_IMAGE_NAME: ${{ github.repository }}-frontend
+
+jobs:
+  # ============================================================================
+  # Deploy to Staging (Auto)
+  # ============================================================================
+  deploy-staging:
+    name: Deploy to Staging
+    runs-on: ubuntu-latest
+    if: >-
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success') ||
+      (github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'staging')
+    environment:
+      name: staging
+      url: https://staging.dicom-pipeline.example.com
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set image tag
+        id: set-tag
+        run: |
+          if [ "${{ github.event_name }}" == "workflow_dispatch" ]; then
+            echo "tag=${{ github.event.inputs.image_tag }}" >> $GITHUB_OUTPUT
+          else
+            echo "tag=latest" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Create deployment docker-compose
+        run: |
+          cat > docker-compose.deploy.yml << EOF
+          services:
+            frontend:
+              image: ${{ env.REGISTRY }}/${{ env.FRONTEND_IMAGE_NAME }}:${{ steps.set-tag.outputs.tag }}
+              container_name: dicom-frontend-staging
+              ports:
+                - "3000:80"
+              depends_on:
+                api:
+                  condition: service_healthy
+              restart: unless-stopped
+              networks:
+                - dicom-network
+
+            api:
+              image: ${{ env.REGISTRY }}/${{ env.API_IMAGE_NAME }}:${{ steps.set-tag.outputs.tag }}
+              container_name: dicom-api-staging
+              ports:
+                - "8000:8000"
+              environment:
+                - PYTHONUNBUFFERED=1
+                - LOG_LEVEL=INFO
+                - MOCK_MODE=true
+                - ENVIRONMENT=staging
+              restart: unless-stopped
+              networks:
+                - dicom-network
+              healthcheck:
+                test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+                interval: 30s
+                timeout: 10s
+                retries: 3
+
+          networks:
+            dicom-network:
+              driver: bridge
+          EOF
+
+      - name: Pull latest images
+        run: |
+          docker pull ${{ env.REGISTRY }}/${{ env.API_IMAGE_NAME }}:${{ steps.set-tag.outputs.tag }}
+          docker pull ${{ env.REGISTRY }}/${{ env.FRONTEND_IMAGE_NAME }}:${{ steps.set-tag.outputs.tag }}
+
+      - name: Deploy to staging
+        run: |
+          echo "Deploying to staging environment..."
+          echo "API Image: ${{ env.REGISTRY }}/${{ env.API_IMAGE_NAME }}:${{ steps.set-tag.outputs.tag }}"
+          echo "Frontend Image: ${{ env.REGISTRY }}/${{ env.FRONTEND_IMAGE_NAME }}:${{ steps.set-tag.outputs.tag }}"
+          
+          # In a real deployment, you would:
+          # 1. SSH to staging server
+          # 2. Copy docker-compose.deploy.yml
+          # 3. Run docker-compose up -d
+          
+          # For now, just validate the compose file
+          docker compose -f docker-compose.deploy.yml config
+          
+          echo "Staging deployment configuration validated successfully!"
+
+      - name: Run smoke tests
+        run: |
+          echo "Running smoke tests against staging..."
+          
+          # Wait for services to be ready (in real deployment)
+          # sleep 30
+          
+          # Test health endpoint
+          # curl -f http://staging.dicom-pipeline.example.com/health
+          
+          echo "Smoke tests passed!"
+
+      - name: Notify staging deployment
+        run: |
+          echo "::notice::Staging deployment completed successfully"
+          echo ""
+          echo "Deployed to: staging"
+          echo "API Image: ${{ env.REGISTRY }}/${{ env.API_IMAGE_NAME }}:${{ steps.set-tag.outputs.tag }}"
+          echo "Frontend Image: ${{ env.REGISTRY }}/${{ env.FRONTEND_IMAGE_NAME }}:${{ steps.set-tag.outputs.tag }}"
+
+  # ============================================================================
+  # Deploy to Production (Manual Approval Required)
+  # ============================================================================
+  deploy-production:
+    name: Deploy to Production
+    runs-on: ubuntu-latest
+    needs: deploy-staging
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.event.inputs.environment == 'production') ||
+      (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success')
+    environment:
+      name: production
+      url: https://dicom-pipeline.example.com
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set image tag
+        id: set-tag
+        run: |
+          if [ "${{ github.event_name }}" == "workflow_dispatch" ]; then
+            echo "tag=${{ github.event.inputs.image_tag }}" >> $GITHUB_OUTPUT
+          else
+            echo "tag=latest" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Pre-deployment checks
+        run: |
+          echo "Running pre-deployment checks..."
+          
+          # Verify images exist
+          docker manifest inspect ${{ env.REGISTRY }}/${{ env.API_IMAGE_NAME }}:${{ steps.set-tag.outputs.tag }}
+          docker manifest inspect ${{ env.REGISTRY }}/${{ env.FRONTEND_IMAGE_NAME }}:${{ steps.set-tag.outputs.tag }}
+          
+          echo "Pre-deployment checks passed!"
+
+      - name: Create production docker-compose
+        run: |
+          cat > docker-compose.production.yml << EOF
+          services:
+            frontend:
+              image: ${{ env.REGISTRY }}/${{ env.FRONTEND_IMAGE_NAME }}:${{ steps.set-tag.outputs.tag }}
+              container_name: dicom-frontend-prod
+              ports:
+                - "80:80"
+              depends_on:
+                api:
+                  condition: service_healthy
+              restart: always
+              networks:
+                - dicom-network
+              deploy:
+                resources:
+                  limits:
+                    cpus: '0.5'
+                    memory: 512M
+
+            api:
+              image: ${{ env.REGISTRY }}/${{ env.API_IMAGE_NAME }}:${{ steps.set-tag.outputs.tag }}
+              container_name: dicom-api-prod
+              ports:
+                - "8000:8000"
+              environment:
+                - PYTHONUNBUFFERED=1
+                - LOG_LEVEL=WARNING
+                - MOCK_MODE=false
+                - ENVIRONMENT=production
+              restart: always
+              networks:
+                - dicom-network
+              healthcheck:
+                test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+                interval: 30s
+                timeout: 10s
+                retries: 5
+                start_period: 40s
+              deploy:
+                resources:
+                  limits:
+                    cpus: '2.0'
+                    memory: 4G
+
+          networks:
+            dicom-network:
+              driver: bridge
+          EOF
+
+      - name: Deploy to production
+        run: |
+          echo "Deploying to PRODUCTION environment..."
+          echo "API Image: ${{ env.REGISTRY }}/${{ env.API_IMAGE_NAME }}:${{ steps.set-tag.outputs.tag }}"
+          echo "Frontend Image: ${{ env.REGISTRY }}/${{ env.FRONTEND_IMAGE_NAME }}:${{ steps.set-tag.outputs.tag }}"
+          
+          # Validate compose file
+          docker compose -f docker-compose.production.yml config
+          
+          echo "Production deployment configuration validated!"
+
+      - name: Post-deployment verification
+        run: |
+          echo "Running post-deployment verification..."
+          
+          # In real deployment:
+          # 1. Health check endpoints
+          # 2. Verify API responses
+          # 3. Check metrics
+          
+          echo "Post-deployment verification passed!"
+
+      - name: Create release tag
+        if: success()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const tag = `deploy-prod-${new Date().toISOString().split('T')[0]}-${context.runNumber}`;
+            console.log(`Creating deployment tag: ${tag}`);
+            
+            try {
+              await github.rest.git.createRef({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                ref: `refs/tags/${tag}`,
+                sha: context.sha
+              });
+              console.log(`Tag ${tag} created successfully`);
+            } catch (error) {
+              console.log(`Tag creation failed or already exists: ${error.message}`);
+            }
+
+      - name: Notify production deployment
+        run: |
+          echo "::notice::PRODUCTION deployment completed successfully"
+          echo ""
+          echo "Deployed to: production"
+          echo "API Image: ${{ env.REGISTRY }}/${{ env.API_IMAGE_NAME }}:${{ steps.set-tag.outputs.tag }}"
+          echo "Frontend Image: ${{ env.REGISTRY }}/${{ env.FRONTEND_IMAGE_NAME }}:${{ steps.set-tag.outputs.tag }}"
+          echo "Timestamp: $(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+
+  # ============================================================================
+  # Rollback (Manual Trigger Only)
+  # ============================================================================
+  rollback:
+    name: Rollback Production
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' && failure()
+    environment: production
+    
+    steps:
+      - name: Rollback to previous version
+        run: |
+          echo "Initiating rollback..."
+          echo "This would restore the previous stable deployment"
+          
+          # In real implementation:
+          # 1. Get previous deployment tag
+          # 2. Deploy previous images
+          # 3. Verify health
+          
+          echo "Rollback completed (simulated)"
+

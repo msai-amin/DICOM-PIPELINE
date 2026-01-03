@@ -1,0 +1,49 @@
+# Docker Compose for local/OR deployment
+# Works fully offline once images are built
+# Usage: docker-compose -f docker-compose.local.yml up -d
+
+services:
+  # Frontend and API combined for simpler deployment
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: dicom-frontend-local
+    ports:
+      - "3000:80"
+    depends_on:
+      - api
+    restart: unless-stopped
+    networks:
+      - dicom-local
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: dicom-api-local
+    ports:
+      - "8000:8000"
+    volumes:
+      # Mount local DICOM data directories
+      - ${DICOM_DATA_PATH:-./data}:/app/data:ro
+      - ./model_registry:/app/model_registry
+    environment:
+      - PYTHONUNBUFFERED=1
+      - LOG_LEVEL=INFO
+      - MOCK_MODE=${MOCK_MODE:-true}
+    restart: unless-stopped
+    networks:
+      - dicom-local
+    # Optimized for quick startup in OR environment
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+networks:
+  dicom-local:
+    driver: bridge
+

@@ -56,10 +56,19 @@ class MeasurementResult(BaseModel):
     @field_validator('physical_measurements')
     @classmethod
     def validate_physical_measurements(cls, v: Dict[str, float]) -> Dict[str, float]:
-        """Validate physical measurements are non-negative."""
+        """Validate physical measurements.
+        
+        Angles can be negative (representing direction), but distances must be non-negative.
+        """
         for key, value in v.items():
-            if value < 0:
-                raise ValueError(f"Physical measurement '{key}' must be non-negative, got {value}")
+            # Distances must be non-negative
+            if '_mm' in key or 'distance' in key.lower():
+                if value < 0:
+                    raise ValueError(f"Distance measurement '{key}' must be non-negative, got {value}")
+            # Angles can be negative, but should be reasonable (between -180 and 180 degrees)
+            elif 'angle' in key.lower():
+                if abs(value) > 180:
+                    raise ValueError(f"Angle measurement '{key}' must be between -180 and 180 degrees, got {value}")
         return v
     
     class Config:

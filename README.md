@@ -1,152 +1,183 @@
 # DICOM Radiographic Image Analysis Pipeline
 
-A production-ready, modular Python pipeline for radiographic image analysis that processes DICOM files and outputs surgical measurements. Similar to Torus Biomedical's ConfirMap system.
+A production-ready, modular Python pipeline for radiographic image analysis that processes DICOM files and outputs surgical measurements. Features a modern React-based UI for both surgeons and developers.
 
 ## Features
 
+### Backend Pipeline
 - **Modular Architecture**: Clean separation of concerns across ingestion, validation, inference, and geometry modules
 - **DICOM Processing**: Full support for DICOM file loading, pixel extraction, and metadata handling
 - **PII Scrubbing**: Automatic removal of personally identifiable information for compliance
 - **Quality Gates**: Comprehensive validation including pixel spacing checks and image quality assessment
-- **Mock Inference**: Realistic mock models for testing without GPU requirements
+- **U-Net Segmentation**: PyTorch U-Net model for medical image segmentation
 - **Surgical Measurements**: Angle calculations (acetabular, transischial) and distance measurements in millimeters
 - **FastAPI API**: RESTful API with multiple endpoints for different pipeline stages
-- **Audit Logging**: Comprehensive logging for medical compliance and audit trails
-- **Type Safety**: Full type hints and Pydantic v2 validation throughout
+- **MLOps Infrastructure**: Model registry, evaluation engine, and experiment tracking
+
+### Frontend UI/UX
+- **Surgeon Dashboard**: DICOM viewing, measurement display, 2D/3D visualization
+- **Developer Portal**: Model management, test runner, validation dashboard, metrics viewer
+- **3D Reconstruction**: Three.js-powered 3D bone visualization
+- **Offline Support**: Service worker for OR (Operating Room) reliability
+- **Responsive Design**: Works on desktop and tablet devices
 
 ## Project Structure
 
 ```
 DICOM-PIPELINE/
-├── ingestion/          # DICOM loading and PII scrubbing
-├── validation/         # Quality gates and image analysis
-├── models/             # Inference wrappers (segmentation, landmarks)
-├── geometry/           # Pixel-to-mm conversion and angle calculations
-├── schemas/            # Pydantic v2 data validation schemas
-├── api/                # FastAPI application and endpoints
-├── utils/              # Logging and utility functions
-├── main.py             # CLI entry point
-├── Dockerfile          # Docker container definition
-└── requirements.txt    # Python dependencies
+├── frontend/               # React TypeScript application
+│   ├── src/
+│   │   ├── components/
+│   │   │   ├── shared/     # DicomViewer, MeasurementOverlay, ThreeDRenderer
+│   │   │   ├── developer/  # ModelManager, TestRunner, ValidationDashboard
+│   │   │   └── surgeon/    # CaseViewer, MeasurementPanel
+│   │   ├── pages/          # SurgeonDashboard, DeveloperPortal
+│   │   ├── hooks/          # Custom React hooks
+│   │   └── services/       # API clients
+│   └── Dockerfile
+├── ingestion/              # DICOM loading and PII scrubbing
+├── validation/             # Quality gates and image analysis
+├── models/                 # ML models
+│   ├── unet/               # U-Net architecture and inference
+│   └── reconstruction/     # 3D reconstruction
+├── geometry/               # Pixel-to-mm conversion and angle calculations
+├── schemas/                # Pydantic v2 data validation schemas
+├── api/                    # FastAPI application and endpoints
+├── mlops/                  # Model registry, evaluation, experiment tracking
+├── utils/                  # Logging and utility functions
+├── docker-compose.yml      # Multi-container deployment
+└── docker-compose.local.yml # Local/OR deployment
 ```
 
-## Installation
+## Quick Start
+
+### Using Docker Compose (Recommended)
+
+```bash
+# Clone the repository
+git clone https://github.com/msai-amin/DICOM-PIPELINE.git
+cd DICOM-PIPELINE
+
+# Start all services
+docker-compose up -d
+
+# Access the UI
+# Frontend: http://localhost:3000
+# API: http://localhost:8000
+# API Docs: http://localhost:8000/docs
+```
 
 ### Local Development
 
-1. Clone the repository:
+#### Backend
 ```bash
-git clone <repository-url>
-cd DICOM-PIPELINE
-```
-
-2. Create a virtual environment:
-```bash
+# Create virtual environment
 python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
-```
+source venv/bin/activate  # Windows: venv\Scripts\activate
 
-3. Install dependencies:
-```bash
+# Install dependencies
 pip install -r requirements.txt
-```
 
-### Docker
-
-Build the Docker image:
-```bash
-docker build -t dicom-pipeline .
-```
-
-Run the container:
-```bash
-docker run -p 8000:8000 dicom-pipeline
-```
-
-## Usage
-
-### CLI Usage
-
-Run the pipeline from command line:
-
-```bash
-# Basic usage (mock mode)
-python main.py /path/to/dicom.dcm
-
-# Save output to file
-python main.py /path/to/dicom.dcm --output results.json
-
-# With custom log level
-python main.py /path/to/dicom.dcm --log-level DEBUG
-```
-
-### API Usage
-
-Start the FastAPI server:
-```bash
+# Start API server
 uvicorn api.main:app --reload
 ```
 
-The API will be available at `http://localhost:8000`
+#### Frontend
+```bash
+cd frontend
 
-#### Endpoints
+# Install dependencies
+npm install
 
-**Full Pipeline** (`POST /api/v1/analyze`):
-```json
-{
-  "dicom_path": "/path/to/dicom.dcm",
-  "mock_mode": true
-}
+# Start development server
+npm run dev
 ```
 
-**Validation Only** (`POST /api/v1/validate`):
-```json
-{
-  "dicom_path": "/path/to/dicom.dcm"
-}
+## Deployment Options
+
+### Cloud Deployment
+
+Use `docker-compose.yml` for cloud environments with horizontal scaling:
+
+```bash
+docker-compose up -d
 ```
 
-**Processing** (`POST /api/v1/process`):
-```json
-{
-  "dicom_path": "/path/to/dicom.dcm",
-  "mock_mode": true
-}
+### Local/OR Deployment
+
+Use `docker-compose.local.yml` for offline-capable OR deployment:
+
+```bash
+# Set your DICOM data path
+export DICOM_DATA_PATH=/path/to/dicom/files
+
+# Start services
+docker-compose -f docker-compose.local.yml up -d
 ```
 
-**Measurements** (`POST /api/v1/measurements`):
-```json
-{
-  "landmarks": [[x1, y1, conf1], [x2, y2, conf2], ...],
-  "pixel_spacing": [row_spacing, col_spacing]
-}
-```
+Features for OR environment:
+- Works fully offline once images are built
+- Quick startup (health checks every 10s)
+- Service worker caches app shell
+- High contrast dark theme reduces eye strain
 
-#### API Documentation
+## API Endpoints
 
-Interactive API documentation available at:
-- Swagger UI: `http://localhost:8000/docs`
-- ReDoc: `http://localhost:8000/redoc`
+### Pipeline Endpoints
 
-## Pipeline Flow
+| Endpoint | Method | Description |
+|----------|--------|-------------|
+| `/api/v1/analyze` | POST | Full pipeline (load → validate → segment → measure) |
+| `/api/v1/validate` | POST | Validation only |
+| `/api/v1/process` | POST | Validation + inference + geometry |
+| `/api/v1/measurements` | POST | Geometry calculations only |
 
-1. **Ingestion**: Load DICOM file, extract pixel array, scrub PII
-2. **Validation**: Check pixel spacing, validate image quality
-3. **Inference**: Run segmentation and landmark detection models
-4. **Geometry**: Calculate angles and distances in physical units
-5. **Output**: Generate MeasurementResult JSON compatible with DICOM GSPS
+### MLOps Endpoints
+
+| Endpoint | Method | Description |
+|----------|--------|-------------|
+| `/api/v1/models` | GET | List all model versions |
+| `/api/v1/models/upload` | POST | Upload new model version |
+| `/api/v1/models/{id}/activate` | POST | Activate a model |
+| `/api/v1/evaluate` | POST | Start evaluation run |
+| `/api/v1/metrics/{model_id}` | GET | Get model metrics |
+
+## UI/UX Features
+
+### Surgeon Dashboard
+
+![Surgeon Dashboard](docs/surgeon-dashboard.png)
+
+- **DICOM Viewer**: Pan, zoom, and inspect radiographs
+- **Landmark Overlay**: Visual markers for detected anatomical landmarks
+- **Measurement Display**: Real-time surgical measurements (angles, distances)
+- **3D Reconstruction**: Interactive 3D bone visualization
+- **Case History**: Compare current and previous cases
+- **PDF Export**: Generate surgical reports
+
+### Developer Portal
+
+![Developer Portal](docs/developer-portal.png)
+
+- **Model Registry**: Upload, version, and activate models
+- **Test Runner**: Run validation tests on model versions
+- **Validation Dashboard**: Compare model performance metrics
+- **Metrics Viewer**: Real-time system monitoring
+
+## Configuration
+
+### Environment Variables
+
+| Variable | Description | Default |
+|----------|-------------|---------|
+| `MOCK_MODE` | Enable mock inference | `true` |
+| `LOG_LEVEL` | Logging level | `INFO` |
+| `DICOM_DATA_PATH` | Path to DICOM files | `./data` |
 
 ## Output Format
 
-The pipeline outputs a `MeasurementResult` JSON with:
-- `dice_score`: Segmentation quality metric (0-1)
-- `confidence`: Overall confidence score (0-1)
-- `physical_measurements`: Dictionary of angles (degrees) and distances (mm)
-- `landmarks`: List of detected landmarks with pixel and mm coordinates
-- `timestamp`: Processing timestamp
-- `dicom_metadata`: Anonymized DICOM metadata
+The pipeline outputs a `MeasurementResult` JSON:
 
-Example output:
 ```json
 {
   "dice_score": 0.92,
@@ -156,57 +187,51 @@ Example output:
     "transischial_angle_degrees": 2.1,
     "ischial_distance_mm": 120.5
   },
-  "landmarks": [...],
+  "landmarks": [
+    {
+      "x": 256, "y": 128,
+      "x_mm": 128.0, "y_mm": 64.0,
+      "label": "left_acetabulum",
+      "confidence": 0.95
+    }
+  ],
   "timestamp": "2024-01-15T10:30:00Z",
-  "dicom_metadata": {...}
+  "processing_info": {
+    "request_id": "abc123",
+    "mock_mode": false,
+    "pixel_spacing": [0.5, 0.5]
+  }
 }
-```
-
-## Configuration
-
-### Environment Variables
-
-- `MOCK_MODE`: Set to `"true"` to enable mock inference (default: `true`)
-- `LOG_LEVEL`: Logging level (`DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL`)
-
-### Logging
-
-Logs are configured in `utils/logging_config.py`. By default:
-- Console output with formatted messages
-- Optional file logging
-- Separate audit log for compliance
-
-## Development
-
-### Adding Real Models
-
-To integrate real ML models:
-
-1. Update `models/segmentation.py` and `models/landmark_detection.py`
-2. Implement the `predict()` method with actual model inference
-3. Set `MOCK_MODE=false` or pass `mock_mode=False` to model constructors
-
-### Extending Measurements
-
-To add new measurements:
-
-1. Add calculation methods to `geometry/angle_calculator.py`
-2. Update the pipeline in `api/endpoints.py` to include new measurements
-3. Update `schemas/measurement_result.py` if new fields are needed
-
-## Testing
-
-Run with a sample DICOM file:
-```bash
-python main.py sample.dcm --output test_results.json
 ```
 
 ## Medical Compliance
 
-- All PII is automatically scrubbed from DICOM metadata
-- Comprehensive audit logging for traceability
-- Quality gates ensure measurement accuracy
-- Output format compatible with DICOM GSPS generators
+- ✅ Automatic PII scrubbing from DICOM metadata
+- ✅ Comprehensive audit logging for traceability
+- ✅ Quality gates ensure measurement accuracy
+- ✅ Output format compatible with DICOM GSPS generators
+- ✅ Offline-capable for OR reliability
+
+## Technology Stack
+
+### Backend
+- Python 3.10+
+- FastAPI
+- PyTorch (U-Net)
+- pydicom
+- Pydantic v2
+
+### Frontend
+- React 18
+- TypeScript
+- Vite
+- TailwindCSS
+- Three.js (3D rendering)
+- React Query
+
+### Infrastructure
+- Docker & Docker Compose
+- Nginx (frontend serving)
 
 ## License
 
@@ -215,4 +240,3 @@ python main.py sample.dcm --output test_results.json
 ## Contributing
 
 [Add contribution guidelines here]
-

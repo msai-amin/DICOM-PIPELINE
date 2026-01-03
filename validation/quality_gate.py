@@ -91,17 +91,29 @@ class QualityGate:
         """
         if hasattr(ds, 'ImagerPixelSpacing') and ds.ImagerPixelSpacing is not None:
             spacing = ds.ImagerPixelSpacing
-            if isinstance(spacing, (list, tuple)) and len(spacing) >= 2:
-                return (float(spacing[0]), float(spacing[1]))
-            else:
-                logger.warning(f"Unexpected ImagerPixelSpacing format: {spacing}")
+            # Handle pydicom MultiValue, list, tuple, or other iterable
+            try:
+                spacing_list = list(spacing) if hasattr(spacing, '__iter__') else [spacing]
+                if len(spacing_list) >= 2:
+                    return (float(spacing_list[0]), float(spacing_list[1]))
+                else:
+                    logger.warning(f"Unexpected ImagerPixelSpacing format: {spacing}")
+                    raise MissingPixelSpacingError(f"Invalid ImagerPixelSpacing format: {spacing}")
+            except (ValueError, TypeError) as e:
+                logger.warning(f"Error parsing ImagerPixelSpacing: {spacing}, error: {e}")
                 raise MissingPixelSpacingError(f"Invalid ImagerPixelSpacing format: {spacing}")
         elif hasattr(ds, 'PixelSpacing') and ds.PixelSpacing is not None:
             spacing = ds.PixelSpacing
-            if isinstance(spacing, (list, tuple)) and len(spacing) >= 2:
-                return (float(spacing[0]), float(spacing[1]))
-            else:
-                logger.warning(f"Unexpected PixelSpacing format: {spacing}")
+            # Handle pydicom MultiValue, list, tuple, or other iterable
+            try:
+                spacing_list = list(spacing) if hasattr(spacing, '__iter__') else [spacing]
+                if len(spacing_list) >= 2:
+                    return (float(spacing_list[0]), float(spacing_list[1]))
+                else:
+                    logger.warning(f"Unexpected PixelSpacing format: {spacing}")
+                    raise MissingPixelSpacingError(f"Invalid PixelSpacing format: {spacing}")
+            except (ValueError, TypeError) as e:
+                logger.warning(f"Error parsing PixelSpacing: {spacing}, error: {e}")
                 raise MissingPixelSpacingError(f"Invalid PixelSpacing format: {spacing}")
         else:
             raise MissingPixelSpacingError("Pixel spacing not found")
