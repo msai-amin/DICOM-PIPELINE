@@ -48,7 +48,7 @@ jobs:
     
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Download model from release
         if: github.event_name == 'release'
@@ -101,7 +101,7 @@ jobs:
           fi
 
       - name: Upload model artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: model-file
           path: ./models/
@@ -123,10 +123,10 @@ jobs:
     
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
@@ -138,7 +138,7 @@ jobs:
           pip install pytest
 
       - name: Download model artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: model-file
           path: ./models/
@@ -207,7 +207,7 @@ jobs:
           echo "passed=true" >> $GITHUB_OUTPUT
 
       - name: Upload evaluation results
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: evaluation-results
           path: evaluation_result.json
@@ -223,7 +223,7 @@ jobs:
     
     steps:
       - name: Download evaluation results
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: evaluation-results
 
@@ -276,7 +276,7 @@ jobs:
           cat validation_report.md
 
       - name: Upload validation report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: validation-report
           path: validation_report.md
@@ -301,10 +301,10 @@ jobs:
     
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
@@ -313,7 +313,7 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Download model artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: model-file
           path: ./models/
@@ -352,7 +352,7 @@ jobs:
           "
 
       - name: Commit registry update
-        uses: stefanzweifel/git-auto-commit-action@v5
+        uses: stefanzweifel/git-auto-commit-action@v7
         with:
           commit_message: "chore: register validated model ${{ needs.prepare-model.outputs.model_id }}"
           file_pattern: model_registry/
@@ -369,7 +369,7 @@ jobs:
     
     steps:
       - name: Trigger Docker build workflow
-        uses: peter-evans/repository-dispatch@v3
+        uses: peter-evans/repository-dispatch@v4
         with:
           event-type: model-validated
           client-payload: '{"model_id": "${{ needs.prepare-model.outputs.model_id }}"}'
